@@ -38,15 +38,15 @@ export const TopNav: React.FC<TopNavProps> = ({
       {/* Zone 1: Single text element wordmark in display face */}
       <button
         onClick={() => handleNav('era_map')}
-        className="text-base sm:text-lg font-bold tracking-tight text-white hover:text-amber-300 transition-colors font-serif-cinzel flex items-center gap-2"
+        className="shrink-0 whitespace-nowrap text-base sm:text-lg font-bold tracking-tight text-white hover:text-amber-300 transition-colors font-serif-cinzel flex items-center gap-2"
       >
-        <span className="text-amber-400 font-pixel text-xs">HOURGLASS</span>
+        <span className="text-amber-400 font-pixel text-xs hidden lg:inline">HOURGLASS</span>
         <span>因果迴廊 3D：沙漏旅人</span>
       </button>
 
       {/* Zone 2: 4-6 clean text navigation links */}
       {/* 手機上分頁移到第二排並可左右滑動（原本在手機上完全隱藏，隊伍與戰鬥畫面進不去） */}
-      <nav className="order-last md:order-none w-full md:w-auto flex items-center gap-5 overflow-x-auto pb-1 md:pb-0 text-xs sm:text-sm font-medium text-slate-400">
+      <nav className="order-last md:order-none w-full md:w-auto min-w-0 flex items-center gap-5 overflow-x-auto pb-1 md:pb-0 text-xs sm:text-sm font-medium text-slate-400">
         <button
           onClick={() => handleNav('era_map')}
           className={`transition-colors hover:text-slate-100 whitespace-nowrap ${

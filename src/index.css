@@ -86,7 +86,10 @@
 /* 手機橫放（畫面很矮）：指令區改放右邊，左邊留給 3D 戰鬥 */
 @media (max-height: 520px) and (orientation: landscape) {
   .b3d-stage { min-height: 0 !important; height: calc(100svh - 90px) !important; scroll-margin-top: 88px; }
-  .b3d-top { right: min(48%, 430px) !important; }
+  .b3d-top { right: min(48%, 430px) !important; padding: 4px 8px !important; }
+  .b3d-top > div:first-child { flex-wrap: nowrap !important; }
+  .b3d-top > div:first-child > div:last-child { width: 8.5rem !important; padding: 4px 6px !important; }
+  .b3d-top > div:not(:first-child) { display: none !important; }
   .b3d-hud {
     left: auto !important; right: 0; top: 0; width: min(48%, 430px);
     padding-top: 6px !important; overflow-y: auto;
