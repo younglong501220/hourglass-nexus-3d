@@ -33,13 +33,13 @@ interface FloatingText {
   y: number;
 }
 
-/** 戰鬥速度：讓選指令更從容。等待＝有人在等指令時，時間完全停住 */
+/** 戰鬥速度（只影響敵人）：讓選指令更從容。等待＝有夥伴在等指令時，敵人完全停住 */
 type BattleSpeed = 'normal' | 'slow' | 'slower' | 'wait';
 const SPEEDS: { id: BattleSpeed; label: string; factor: number; hint: string }[] = [
-  { id: 'normal', label: '標準', factor: 1, hint: '原本的速度' },
-  { id: 'slow', label: '慢速', factor: 0.6, hint: '時間變慢為 60%' },
-  { id: 'slower', label: '很慢', factor: 0.35, hint: '時間變慢為 35%' },
-  { id: 'wait', label: '等待', factor: 1, hint: '有夥伴在等指令時，時間完全停住' },
+  { id: 'normal', label: '標準', factor: 1, hint: '敵我都是原本的速度' },
+  { id: 'slow', label: '慢速', factor: 0.6, hint: '敵人變慢為 60%，我方照常' },
+  { id: 'slower', label: '很慢', factor: 0.35, hint: '敵人變慢為 35%，我方照常' },
+  { id: 'wait', label: '等待', factor: 1, hint: '有夥伴在等指令時，敵人完全停住' },
 ];
 const SPEED_KEY = 'hourglass-nexus-3d:battleSpeed';
 function loadSpeed(): BattleSpeed {
@@ -200,10 +200,11 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     const loop = (currentTime: number) => {
       const raw = Math.min(0.1, (currentTime - lastTime) / 1000);
       lastTime = currentTime;
-      // 戰鬥速度：慢速／很慢會讓 ATB 變慢；等待模式在有人等指令時讓時間停住
+      // 戰鬥速度只影響敵人：慢速／很慢讓敵人蓄力變慢；等待模式在有夥伴等指令時讓敵人停住。我方照常蓄力
       const someoneWaiting = party.some((c) => c.status === 'alive' && c.atb >= 100);
       const sp = SPEEDS.find((x) => x.id === speed)!;
-      const dt = speed === 'wait' && someoneWaiting ? 0 : raw * sp.factor;
+      const dt = raw;
+      const enemyDt = speed === 'wait' && someoneWaiting ? 0 : raw * sp.factor;
 
       // Update Party ATB
       setParty((prevParty) => {
@@ -224,7 +225,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
       });
 
       // Update Enemy ATB & AI attack
-      if (dt > 0 && enemy.hp > 0 && enemy.atb >= 100 && currentTime - lastEnemyAct.current > 400) {
+      if (enemyDt > 0 && enemy.hp > 0 && enemy.atb >= 100 && currentTime - lastEnemyAct.current > 400) {
         // 敵人行動（放在狀態更新函式外面，避免同一回合被執行兩次）
         lastEnemyAct.current = currentTime;
         executeEnemyTurn();
@@ -232,7 +233,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
       } else {
         setEnemy((prevEnemy) => {
           if (prevEnemy.hp <= 0 || prevEnemy.atb >= 100) return prevEnemy;
-          return { ...prevEnemy, atb: Math.min(100, prevEnemy.atb + prevEnemy.spd * 3.8 * dt) };
+          return { ...prevEnemy, atb: Math.min(100, prevEnemy.atb + prevEnemy.spd * 3.8 * enemyDt) };
         });
       }
 
