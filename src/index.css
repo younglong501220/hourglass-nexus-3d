@@ -82,3 +82,17 @@
   80% { opacity: 1; }
   100% { transform: translateY(-38px); opacity: 0; }
 }
+
+/* 手機橫放（畫面很矮）：指令區改放右邊，左邊留給 3D 戰鬥 */
+@media (max-height: 520px) and (orientation: landscape) {
+  .b3d-stage { min-height: 0 !important; height: calc(100svh - 90px) !important; scroll-margin-top: 88px; }
+  .b3d-top { right: min(48%, 430px) !important; }
+  .b3d-hud {
+    left: auto !important; right: 0; top: 0; width: min(48%, 430px);
+    padding-top: 6px !important; overflow-y: auto;
+    background: linear-gradient(to left, rgba(2, 6, 23, 0.96), rgba(2, 6, 23, 0.85) 85%, rgba(2, 6, 23, 0)) !important;
+    display: flex; flex-direction: column; justify-content: flex-end;
+  }
+  .b3d-hud-row { flex-direction: column !important; width: 100%; }
+  .b3d-hud-party { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; width: auto !important; }
+}

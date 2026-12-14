@@ -1,4 +1,4 @@
-import React, { Suspense, forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import React, { Suspense, forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useGLTF, useProgress } from '@react-three/drei';
@@ -33,6 +33,12 @@ interface Props {
   selectedId: string | null;
   outcome: 'victory' | 'defeat' | null;
   className?: string;
+  /** 畫面下方／右邊被指令區蓋住的比例，鏡頭只對準沒被蓋住的那一塊 */
+  bottomInset?: number;
+  rightInset?: number;
+  /** 點畫面裡的夥伴／敵人 */
+  onHeroClick?: (id: string) => void;
+  onEnemyClick?: () => void;
 }
 
 // 三位夥伴斜斜排開（後右→前左），從鏡頭看過去不會互相擋住
@@ -40,6 +46,12 @@ const HERO_SLOTS: V3[] = [
   [-1.7, 0, -1.0],
   [-2.9, 0, 0.35],
   [-4.1, 0, 1.7],
+];
+// 窄畫面（手機直立）站近一點，人物才不會太小
+const HERO_SLOTS_COMPACT: V3[] = [
+  [-1.25, 0, -0.9],
+  [-2.15, 0, 0.4],
+  [-3.05, 0, 1.65],
 ];
 const HERO_YAW = Math.PI / 2;
 const ENEMY_YAW = -Math.PI / 2;
@@ -49,27 +61,45 @@ const ENEMY_YAW = -Math.PI / 2;
   (u) => useGLTF.preload(u, false, true),
 );
 
-function enemySpot(enemyId: string): V3 {
+function enemySpot(enemyId: string, compact: boolean): V3 {
   const look = ENEMY_LOOKS[enemyId];
-  if (look?.type === 'dino' && look.length > 4) return [3.6, 0, 0.3];
-  if (look?.type === 'omega' || look?.type === 'mechCore') return [3.2, 0, 0.2];
-  return [2.6, 0, 0.3];
+  const k = compact ? 0.78 : 1;
+  if (look?.type === 'dino' && look.length > 4) return [3.6 * k, 0, 0.3];
+  if (look?.type === 'omega' || look?.type === 'mechCore') return [3.2 * k, 0, 0.2];
+  return [2.6 * k, 0, 0.3];
 }
 
-/** 鏡頭：依畫面寬高自動調整距離（手機直立時拉遠），並支援震動 */
-function CameraRig({ shake }: { shake: React.MutableRefObject<number> }) {
-  const { camera, size } = useThree();
+/** 沒被指令區蓋住的畫面寬高比；太窄就用緊湊站位 */
+function useVisible(bottom: number, right: number) {
+  const size = useThree((st) => st.size);
+  const w = size.width * (1 - right);
+  const h = size.height * (1 - bottom);
+  return { w, h, size, compact: w / Math.max(1, h) < 1.45 };
+}
+
+/** 鏡頭：只對準沒被指令區蓋住的那一塊，並依寬高自動調整距離，支援震動 */
+function CameraRig({ shake, bottom = 0, right = 0 }: { shake: React.MutableRefObject<number>; bottom?: number; right?: number }) {
+  const camera = useThree((st) => st.camera) as THREE.PerspectiveCamera;
+  const { w, h, size, compact } = useVisible(bottom, right);
   const base = useRef(new THREE.Vector3());
-  const look = useMemo(() => new THREE.Vector3(-0.45, 1.0, 0.3), []);
+  const look = useMemo(() => new THREE.Vector3(), []);
   useEffect(() => {
-    // 讓整個戰場（約 10.5 單位寬）剛好塞進畫面寬度
-    const aspect = size.width / Math.max(1, size.height);
-    const dist = Math.min(16, Math.max(7.5, 5.4 / (Math.tan((19 * Math.PI) / 180) * aspect)));
-    base.current.set(-0.25, 1.1 + dist * 0.3, dist + 0.3);
-    (camera as THREE.PerspectiveCamera).fov = 38;
-    (camera as THREE.PerspectiveCamera).updateProjectionMatrix();
-  }, [size.width, size.height]);
+    // 戰場寬度（一般約 10.8、緊湊約 8）剛好塞進可見寬度
+    const half = compact ? 4.1 : 5.4;
+    const dist = Math.min(18, Math.max(7, half / (Math.tan((19 * Math.PI) / 180) * (w / Math.max(1, h)))));
+    look.set(compact ? -0.35 : -0.45, 1.0, 0.3);
+    base.current.set(look.x + 0.2, 1.1 + dist * 0.3, dist + 0.3);
+  }, [w, h, compact]);
   useFrame(({ clock }, dt) => {
+    // 視野只算可見區（w×h），整張畫布多出來的部分自然往下／往右延伸
+    const aspect = w / Math.max(1, h);
+    if (Math.abs(camera.aspect - aspect) > 1e-4 || camera.fov !== 38) {
+      camera.fov = 38;
+      camera.aspect = aspect;
+      if (bottom > 0 || right > 0) camera.setViewOffset(w, h, 0, 0, size.width, size.height);
+      else camera.clearViewOffset();
+      camera.updateProjectionMatrix();
+    }
     const t = clock.elapsedTime;
     const s = shake.current;
     shake.current = Math.max(0, s - dt * 2.2);
@@ -182,6 +212,24 @@ const Enemy = forwardRef<ActorHandle, { enemyId: string; at: V3 }>(function Enem
   }
 });
 
+function HitBox({ at, r, h, onClick }: { at: V3; r: number; h: number; onClick: () => void }) {
+  const mat = useMemo(() => new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }), []);
+  return (
+    <mesh
+      position={[at[0], h / 2, at[2]]}
+      material={mat}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      onPointerOver={() => (document.body.style.cursor = 'pointer')}
+      onPointerOut={() => (document.body.style.cursor = '')}
+    >
+      <cylinderGeometry args={[r, r, h, 12]} />
+    </mesh>
+  );
+}
+
 interface SceneApi {
   heroes: React.MutableRefObject<Record<string, ActorHandle | null>>;
   enemy: React.MutableRefObject<ActorHandle | null>;
@@ -194,7 +242,9 @@ const Scene = forwardRef<BattleFx, Props & { shake: React.MutableRefObject<numbe
   const [fx, setFx] = useState<Fx[]>([]);
   const [nums, setNums] = useState<FloatNum[]>([]);
   const seq = useRef(1);
-  const enemyAt = useMemo(() => enemySpot(enemyId), [enemyId]);
+  const { compact } = useVisible(props.bottomInset ?? 0, props.rightInset ?? 0);
+  const slots = compact ? HERO_SLOTS_COMPACT : HERO_SLOTS;
+  const enemyAt = useMemo(() => enemySpot(enemyId, compact), [enemyId, compact]);
   const enemyLook = ENEMY_LOOKS[enemyId] || ENEMY_LOOKS.rift_beast;
 
   const addFx = (f: Omit<Fx, 'id'> & { kind: Fx['kind'] }) => setFx((l) => [...l, { ...(f as Fx), id: seq.current++ }]);
@@ -448,7 +498,7 @@ const Scene = forwardRef<BattleFx, Props & { shake: React.MutableRefObject<numbe
       {party.map((p, i) => {
         const look = HERO_LOOKS[p.id];
         if (!look) return null;
-        const at = HERO_SLOTS[i] || HERO_SLOTS[0];
+        const at = slots[i] || slots[0];
         return (
           <React.Fragment key={p.id}>
             <Humanoid
@@ -470,15 +520,20 @@ const Scene = forwardRef<BattleFx, Props & { shake: React.MutableRefObject<numbe
         );
       })}
       <Enemy ref={enemy} enemyId={enemyId} at={enemyAt} />
+      {/* 看不見的點擊範圍：點夥伴切換指令、點敵人直接攻擊 */}
+      {party.map((p, i) => (
+        <HitBox key={'hit-' + p.id} at={slots[i] || slots[0]} r={0.6} h={1.9} onClick={() => props.onHeroClick?.(p.id)} />
+      ))}
+      <HitBox at={enemyAt} r={enemyLook.type === 'dino' ? 1.8 : enemyLook.type === 'skeleton' ? 0.7 * Math.max(1, enemyLook.height / 1.7) : 1.2} h={enemyLook.type === 'skeleton' ? enemyLook.height + 0.3 : 3} onClick={() => props.onEnemyClick?.()} />
       <FxLayer list={fx} onDone={removeFx} />
       <FloatNums list={nums} />
-      <CameraRig shake={shake} />
+      <CameraRig shake={shake} bottom={props.bottomInset ?? 0} right={props.rightInset ?? 0} />
     </>
   );
 });
 
 /** 3D 戰場（含載入中的畫面與合體技閃光） */
-export const Battle3D = forwardRef<BattleFx, Props>(function Battle3D(props, ref) {
+const Battle3DInner = forwardRef<BattleFx, Props>(function Battle3D(props, ref) {
   const shake = useRef(0);
   const [flash, setFlash] = useState<string | null>(null);
   const { active, progress } = useProgress();
@@ -495,7 +550,7 @@ export const Battle3D = forwardRef<BattleFx, Props>(function Battle3D(props, ref
     window.setTimeout(() => setFlash(null), 180);
   };
   return (
-    <div className={`relative ${props.className || ''}`}>
+    <div className={props.className || 'relative'}>
       <Canvas dpr={[1, 1.5]} camera={{ fov: 38, position: [0.5, 3.5, 9], near: 0.1, far: 120 }} gl={{ antialias: true, powerPreference: 'high-performance' }}>
         <Suspense fallback={null}>
           <Scene ref={ref} {...props} shake={shake} onFlash={onFlash} />
@@ -515,4 +570,6 @@ export const Battle3D = forwardRef<BattleFx, Props>(function Battle3D(props, ref
   );
 });
 
+/** 戰鬥畫面每格都在更新 ATB，3D 場景只在真正有變化時才重新整理 */
+export const Battle3D = memo(Battle3DInner);
 export default Battle3D;

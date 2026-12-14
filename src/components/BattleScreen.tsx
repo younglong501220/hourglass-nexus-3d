@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef, useMemo, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, Suspense, lazy } from 'react';
+import { INITIAL_CHARACTERS } from '../data/characters';
 import { Character, Enemy, ComboTech, TechSkill, InventoryItem, BattleLogEntry } from '../types/game';
 import { COMBO_TECHS } from '../data/techCombos';
 import { soundManager } from '../audio/soundManager';
@@ -32,6 +33,25 @@ interface FloatingText {
   y: number;
 }
 
+/** 戰鬥速度：讓選指令更從容。等待＝有人在等指令時，時間完全停住 */
+type BattleSpeed = 'normal' | 'slow' | 'slower' | 'wait';
+const SPEEDS: { id: BattleSpeed; label: string; factor: number; hint: string }[] = [
+  { id: 'normal', label: '標準', factor: 1, hint: '原本的速度' },
+  { id: 'slow', label: '慢速', factor: 0.6, hint: '時間變慢為 60%' },
+  { id: 'slower', label: '很慢', factor: 0.35, hint: '時間變慢為 35%' },
+  { id: 'wait', label: '等待', factor: 1, hint: '有夥伴在等指令時，時間完全停住' },
+];
+const SPEED_KEY = 'hourglass-nexus-3d:battleSpeed';
+function loadSpeed(): BattleSpeed {
+  try {
+    const v = localStorage.getItem(SPEED_KEY) as BattleSpeed | null;
+    return v && SPEEDS.some((x) => x.id === v) ? v : 'slow';
+  } catch {
+    return 'slow';
+  }
+}
+
+const shortName = (n: string) => n.split(' (')[0];
 const ELEMENT_LABEL: Record<string, string> = { fire: '火', lightning: '雷', water: '水', shadow: '暗', physical: '物理' };
 
 function Loading3D() {
@@ -81,6 +101,12 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   // 3D 戰場的演出指令；每個指令回傳「打中的時間」，到時才扣血，畫面和數字才會對得上
   const fx = useRef<BattleFx>(null);
   const lastEnemyAct = useRef(0);
+  const [speed, setSpeed] = useState<BattleSpeed>(loadSpeed);
+  const [notice, setNotice] = useState<string | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const hudRef = useRef<HTMLDivElement>(null);
+  const [hudFrac, setHudFrac] = useState(0.4);
+  const [hudRight, setHudRight] = useState(0);
   if (import.meta.env.VITE_TEST === '1') (window as unknown as { __fx?: typeof fx }).__fx = fx;
   const afterHit = (ms: number, fn: () => void) => (ms > 0 ? window.setTimeout(fn, ms) : fn());
   const logContainerRef = useRef<HTMLDivElement>(null);
@@ -91,6 +117,45 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
       if (battleLoopRef.current) cancelAnimationFrame(battleLoopRef.current);
     };
   }, []);
+
+  // 戰鬥開始時把整個戰場捲到畫面上，不用往下拉
+  useEffect(() => {
+    stageRef.current?.scrollIntoView({ block: 'start' });
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+      latest.current.key(e);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // 量出下方指令區佔了多少高度，讓 3D 鏡頭把戰鬥畫面往上移，不被指令擋住
+  useEffect(() => {
+    const st = stageRef.current;
+    const hud = hudRef.current;
+    if (!st || !hud || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      if (hud.offsetWidth < st.offsetWidth * 0.75) {
+        // 手機橫放：指令區在右邊
+        setHudFrac(0);
+        setHudRight(Math.round((hud.offsetWidth / Math.max(1, st.offsetWidth)) * 50) / 50);
+      } else {
+        const f = Math.min(0.62, Math.max(0, (hud.offsetHeight - 16) / Math.max(1, st.offsetHeight)));
+        setHudFrac(Math.round(f * 50) / 50);
+        setHudRight(0);
+      }
+    });
+    ro.observe(st);
+    ro.observe(hud);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(() => setNotice(null), 1800);
+    return () => window.clearTimeout(t);
+  }, [notice]);
 
   // Auto-scroll logs
   useEffect(() => {
@@ -133,8 +198,12 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     let lastTime = performance.now();
 
     const loop = (currentTime: number) => {
-      const dt = (currentTime - lastTime) / 1000;
+      const raw = Math.min(0.1, (currentTime - lastTime) / 1000);
       lastTime = currentTime;
+      // 戰鬥速度：慢速／很慢會讓 ATB 變慢；等待模式在有人等指令時讓時間停住
+      const someoneWaiting = party.some((c) => c.status === 'alive' && c.atb >= 100);
+      const sp = SPEEDS.find((x) => x.id === speed)!;
+      const dt = speed === 'wait' && someoneWaiting ? 0 : raw * sp.factor;
 
       // Update Party ATB
       setParty((prevParty) => {
@@ -155,7 +224,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
       });
 
       // Update Enemy ATB & AI attack
-      if (enemy.hp > 0 && enemy.atb >= 100 && currentTime - lastEnemyAct.current > 400) {
+      if (dt > 0 && enemy.hp > 0 && enemy.atb >= 100 && currentTime - lastEnemyAct.current > 400) {
         // 敵人行動（放在狀態更新函式外面，避免同一回合被執行兩次）
         lastEnemyAct.current = currentTime;
         executeEnemyTurn();
@@ -174,7 +243,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     return () => {
       if (battleLoopRef.current) cancelAnimationFrame(battleLoopRef.current);
     };
-  }, [isBattleEnded, party, enemy]);
+  }, [isBattleEnded, party, enemy, speed]);
 
   // Set active ready character if none selected
   useEffect(() => {
@@ -486,6 +555,55 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   });
 
   const activeChar = activeCharIndex !== null ? party[activeCharIndex] : null;
+  const speedInfo = SPEEDS.find((x) => x.id === speed)!;
+  const cycleSpeed = () => {
+    const next = SPEEDS[(SPEEDS.findIndex((x) => x.id === speed) + 1) % SPEEDS.length];
+    setSpeed(next.id);
+    try { localStorage.setItem(SPEED_KEY, next.id); } catch { /* ignore */ }
+    soundManager.playCursor();
+    setNotice(`戰鬥速度：${next.label}（${next.hint}）`);
+  };
+  const openMenu = (m: 'tech' | 'combo' | 'item') => {
+    if (!activeChar) return;
+    soundManager.playSelect();
+    setActionMenu(m);
+  };
+  /** 點夥伴（畫面上或狀態卡）：蓄滿了就立刻換成他的指令 */
+  const selectHero = (idx: number) => {
+    const c = party[idx];
+    if (!c) return;
+    if (c.status === 'alive' && c.atb >= 100) {
+      soundManager.playCursor();
+      setActiveCharIndex(idx);
+      setActionMenu('main');
+      setNotice(null);
+    } else {
+      setNotice(c.status === 'ko' ? `${shortName(c.name)} 倒下了，可以用鳳凰之羽復活` : `${shortName(c.name)} 還在蓄力（${Math.floor(c.atb)}%）`);
+    }
+  };
+  // 3D 畫面的點擊與鍵盤：用 ref 拿到最新狀態，函式本身不變，3D 場景就不用每格重畫
+  const latest = useRef({ hero: (_id: string) => {}, enemy: () => {}, key: (_e: KeyboardEvent) => {} });
+  latest.current = {
+    hero: (id) => selectHero(party.findIndex((c) => c.id === id)),
+    enemy: () => {
+      if (activeChar && actionMenu === 'main') handleAttack();
+      else if (!activeChar) setNotice('先等一位夥伴蓄滿 ATB');
+    },
+    key: (e) => {
+      const k = e.key.toLowerCase();
+      if (['1', '2', '3'].includes(k)) return selectHero(+k - 1);
+      if (k === 'escape') return setActionMenu('main');
+      if (!activeChar || actionMenu !== 'main') return;
+      if (k === 'a') handleAttack();
+      else if (k === 's') openMenu('tech');
+      else if (k === 'c') openMenu('combo');
+      else if (k === 'i') openMenu('item');
+      else if (k === 'd') handleDefend();
+    },
+  };
+  const onHeroClick = useCallback((id: string) => latest.current.hero(id), []);
+  const onEnemyClick = useCallback(() => latest.current.enemy(), []);
+
   const partyKey = party.map((c) => c.id + ':' + c.status).join(',');
   const party3d = useMemo(() => party.map((c) => ({ id: c.id, status: c.status })), [partyKey]);
   const readyKey = party.filter((c) => c.status === 'alive' && c.atb >= 100).map((c) => c.id).join(',');
@@ -497,256 +615,185 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
         isScreenShaking ? 'translate-x-1 -translate-y-1' : ''
       }`}
     >
-      {/* 3D 戰場：敵人名稱與血條疊在畫面上方 */}
-      <div className="relative w-full snes-window overflow-hidden p-0">
+      {/* 一個畫面看完整場戰鬥：3D 戰場在上，隊伍狀態與指令疊在下方 */}
+      <div
+        ref={stageRef}
+        className="b3d-stage relative w-full snes-window overflow-hidden p-0 scroll-mt-[118px] md:scroll-mt-[72px] h-[calc(100svh-122px)] md:h-[calc(100svh-84px)] min-h-[460px] max-h-[820px]"
+      >
         <Suspense fallback={<Loading3D />}>
-        <Battle3D
-          ref={fx}
-          className="w-full h-[40svh] min-h-[250px] max-h-[460px] sm:h-[400px]"
-          era={enemy.era}
-          party={party3d}
-          enemyId={enemy.id}
-          enemyDead={enemy.hp <= 0}
-          readyIds={readyIds}
-          selectedId={activeChar?.id ?? null}
-          outcome={isBattleEnded ? (enemy.hp <= 0 ? 'victory' : 'defeat') : null}
-        />
+          <Battle3D
+            ref={fx}
+            className="absolute inset-0"
+            era={enemy.era}
+            party={party3d}
+            enemyId={enemy.id}
+            enemyDead={enemy.hp <= 0}
+            readyIds={readyIds}
+            selectedId={activeChar?.id ?? null}
+            outcome={isBattleEnded ? (enemy.hp <= 0 ? 'victory' : 'defeat') : null}
+            bottomInset={hudFrac}
+            rightInset={hudRight}
+            onHeroClick={onHeroClick}
+            onEnemyClick={onEnemyClick}
+          />
         </Suspense>
-        <div className="pointer-events-none absolute inset-x-0 top-0 p-2 sm:p-3 flex flex-wrap items-start justify-between gap-2 bg-gradient-to-b from-slate-950/80 to-transparent">
-          <div className="min-w-0">
-            <div className="text-[11px] text-amber-300 font-semibold tracking-wider truncate">{enemy.title}</div>
-            <h2 className="text-base sm:text-xl font-bold text-white flex items-center gap-2 drop-shadow">
-              <span className="truncate">{enemy.name}</span>
-              {enemy.isBoss && (
-                <span className="text-[10px] px-1.5 py-0.5 bg-red-950/90 border border-red-500 text-red-300 rounded font-normal shrink-0">BOSS</span>
+
+        {/* 上方：敵人名稱、血條、最新戰況 */}
+        <div className="b3d-top pointer-events-none absolute inset-x-0 top-0 p-2 sm:p-3 bg-gradient-to-b from-slate-950/85 to-transparent">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[11px] text-amber-300 font-semibold tracking-wider truncate">{enemy.title}</div>
+              <h2 className="text-base sm:text-xl font-bold text-white flex items-center gap-2 drop-shadow">
+                <span className="truncate">{enemy.name}</span>
+                {enemy.isBoss && (
+                  <span className="text-[10px] px-1.5 py-0.5 bg-red-950/90 border border-red-500 text-red-300 rounded font-normal shrink-0">BOSS</span>
+                )}
+              </h2>
+              {enemy.elementalWeakness && (
+                <div className="text-[11px] text-amber-200/90 font-mono">弱點：{ELEMENT_LABEL[enemy.elementalWeakness] || enemy.elementalWeakness}</div>
               )}
-            </h2>
-            {enemy.elementalWeakness && (
-              <div className="text-[11px] text-amber-200/90 font-mono">弱點：{ELEMENT_LABEL[enemy.elementalWeakness] || enemy.elementalWeakness}</div>
-            )}
-          </div>
-          <div className="w-44 sm:w-64 bg-slate-950/75 p-2 rounded border border-slate-700/80">
-            <div className="flex justify-between text-[11px] font-mono mb-0.5">
-              <span className="text-slate-300">HP</span>
-              <span className="text-red-300 font-bold tabular-nums">{enemy.hp} / {enemy.maxHp}</span>
             </div>
-            <div className="w-full bg-slate-900 h-2.5 rounded-full overflow-hidden border border-slate-800">
-              <div className="bg-gradient-to-r from-red-600 to-rose-400 h-full transition-all duration-300" style={{ width: `${Math.max(0, (enemy.hp / enemy.maxHp) * 100)}%` }} />
-            </div>
-            <div className="w-full bg-slate-900 h-1 rounded-full overflow-hidden mt-1.5">
-              <div className="bg-yellow-400 h-full" style={{ width: `${enemy.atb}%` }} />
+            <div className="w-40 sm:w-64 bg-slate-950/75 p-2 rounded border border-slate-700/80">
+              <div className="flex justify-between text-[11px] font-mono mb-0.5">
+                <span className="text-slate-300">HP</span>
+                <span className="text-red-300 font-bold tabular-nums">{enemy.hp} / {enemy.maxHp}</span>
+              </div>
+              <div className="w-full bg-slate-900 h-2.5 rounded-full overflow-hidden border border-slate-800">
+                <div className="bg-gradient-to-r from-red-600 to-rose-400 h-full transition-all duration-300" style={{ width: `${Math.max(0, (enemy.hp / enemy.maxHp) * 100)}%` }} />
+              </div>
+              <div className="w-full bg-slate-900 h-1 rounded-full overflow-hidden mt-1.5">
+                <div className="bg-yellow-400 h-full" style={{ width: `${enemy.atb}%` }} />
+              </div>
             </div>
           </div>
+          {battleLogs.length > 0 && (
+            <div key={battleLogs[battleLogs.length - 1].id} className="mt-1 text-[11px] sm:text-xs text-slate-100/90 drop-shadow line-clamp-1 animate-[fadeIn_0.3s_ease-out]">
+              {battleLogs[battleLogs.length - 1].text}
+            </div>
+          )}
+          {butterflyPerks.comboDamageBoost && (
+            <div className="mt-1 inline-flex text-[10px] text-amber-300 items-center gap-1 font-semibold bg-slate-950/70 px-1.5 py-0.5 rounded">
+              <Sparkles className="w-3 h-3" /> 太陽之石：合體技 +30%
+            </div>
+          )}
         </div>
-        {butterflyPerks.comboDamageBoost && (
-          <div className="pointer-events-none absolute left-2 bottom-2 text-[11px] text-amber-300 flex items-center gap-1 font-semibold bg-slate-950/70 px-2 py-1 rounded">
-            <Sparkles className="w-3.5 h-3.5" /> 太陽之石：合體技威力 +30%
-          </div>
-        )}
-      </div>
 
-      {/* Middle Party Status Row (Classic SNES Bottom / Party Gauges) */}
-      <div className="grid grid-cols-3 gap-1.5 sm:gap-3">
-        {party.map((char, idx) => {
-          const isReady = char.status === 'alive' && char.atb >= 100;
-          const isSelected = activeCharIndex === idx;
-
-          return (
-            <div
-              key={char.id}
-              onClick={() => {
-                if (char.status === 'alive' && char.atb >= 100) {
-                  soundManager.playCursor();
-                  setActiveCharIndex(idx);
-                  setActionMenu('main');
-                }
-              }}
-              className={`p-1.5 sm:p-3.5 rounded-lg border-2 transition-all cursor-pointer relative overflow-hidden ${
-                isSelected
-                  ? 'snes-window-gold border-amber-400 scale-[1.02] shadow-[0_0_15px_rgba(245,158,11,0.5)]'
-                  : isReady
-                  ? 'snes-window border-blue-400 hover:border-amber-300'
-                  : 'bg-slate-900/90 border-slate-800 opacity-80'
-              }`}
-            >
-              {isReady && (
-                <div className="hidden sm:block absolute top-1 right-2 text-[10px] font-pixel text-amber-300 animate-pulse">
-                  READY
-                </div>
-              )}
-
-              <div className="flex items-center justify-between mb-1 sm:mb-2 gap-1">
-                <div>
-                  <div className="hidden sm:block text-xs text-slate-400 font-mono">{char.title}</div>
-                  <div className="font-bold text-white text-xs sm:text-base flex items-center gap-1 sm:gap-1.5 whitespace-nowrap">
-                    {isSelected && <span className="text-amber-400 text-sm">▶</span>}
-                    <span className="sm:hidden">{char.name.split(' ')[0]}</span>
-                    <span className="hidden sm:inline">{char.name}</span>
-                  </div>
-                </div>
-                <div
-                  className={`hidden sm:block text-xs px-2 py-0.5 rounded font-mono ${
-                    char.status === 'ko'
-                      ? 'bg-red-950 text-red-400 border border-red-800'
-                      : 'bg-slate-800 text-emerald-400'
-                  }`}
-                >
-                  Lv.{char.level}
-                </div>
-              </div>
-
-              {/* HP Bar */}
-              <div className="space-y-0.5 sm:space-y-1 text-[10px] sm:text-xs font-mono">
-                <div className="flex justify-between">
-                  <span className="text-slate-300">HP</span>
-                  <span
-                    className={`font-bold tabular-nums ${
-                      char.hp <= char.maxHp * 0.25 ? 'text-red-400 animate-pulse' : 'text-slate-100'
-                    }`}
-                  >
-                    {char.hp} / {char.maxHp}
-                  </span>
-                </div>
-                <div className="w-full bg-slate-950 h-2 rounded-full overflow-hidden">
-                  <div
-                    className="bg-emerald-500 h-full transition-all duration-300"
-                    style={{ width: `${Math.max(0, (char.hp / char.maxHp) * 100)}%` }}
-                  />
-                </div>
-
-                {/* MP Bar */}
-                <div className="flex justify-between sm:pt-1">
-                  <span className="text-slate-300">MP</span>
-                  <span className="text-sky-300 font-bold tabular-nums">
-                    {char.mp} / {char.maxMp}
-                  </span>
-                </div>
-                <div className="w-full bg-slate-950 h-1.5 rounded-full overflow-hidden">
-                  <div
-                    className="bg-sky-400 h-full transition-all duration-300"
-                    style={{ width: `${Math.max(0, (char.mp / char.maxMp) * 100)}%` }}
-                  />
-                </div>
-
-                {/* ATB Gauge */}
-                <div className="hidden sm:flex justify-between pt-1 text-[11px]">
-                  <span className="text-amber-300/80">ATB</span>
-                  <span className="text-amber-300 font-bold tabular-nums">{Math.floor(char.atb)}%</span>
-                </div>
-                <div className="w-full bg-slate-950 h-2 rounded-full overflow-hidden border border-slate-700">
-                  <div
-                    className={`h-full transition-all duration-100 ${
-                      char.atb >= 100
-                        ? 'bg-gradient-to-r from-amber-400 to-yellow-200 animate-pulse'
-                        : 'bg-gradient-to-r from-blue-600 to-cyan-400'
-                    }`}
-                    style={{ width: `${char.atb}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Action Command Box & Battle Log */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-        {/* Commands Panel */}
-        <div className="lg:col-span-6 snes-window p-2.5 sm:p-4 flex flex-col justify-between sm:min-h-[220px]">
-          <div className="border-b border-blue-900/80 pb-2 mb-3 flex items-center justify-between">
-            <div className="text-xs font-mono text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
-              <Sword className="w-3.5 h-3.5" />
-              {activeChar ? `行動指令 ‧ ${activeChar.name}` : '等待行動時機 (ATB 蓄力中...)'}
-            </div>
-            {actionMenu !== 'main' && (
-              <button
-                onClick={() => {
-                  soundManager.playCursor();
-                  setActionMenu('main');
-                }}
-                className="text-xs text-slate-300 hover:text-white flex items-center gap-1 font-mono px-2 py-0.5 bg-blue-950/80 rounded border border-blue-800"
-              >
-                <ArrowLeft className="w-3 h-3" /> 返回
-              </button>
-            )}
-          </div>
-
-          {/* Submenu Views */}
-          {activeChar ? (
-            <div className="flex-1 flex flex-col justify-center">
-              {actionMenu === 'main' && (
-                <div className="grid grid-cols-2 gap-2.5">
+        {/* 下方：隊伍狀態（點選切換角色）＋ 行動指令 */}
+        <div ref={hudRef} className="b3d-hud absolute inset-x-0 bottom-0 px-1.5 pb-1.5 pt-5 sm:px-2 sm:pb-2 bg-gradient-to-t from-slate-950/95 via-slate-950/85 to-transparent">
+          <div className="b3d-hud-row flex flex-col md:flex-row gap-1.5 sm:gap-2 max-w-5xl mx-auto">
+            <div className="b3d-hud-party grid grid-cols-3 md:grid-cols-1 gap-1.5 md:w-[38%]">
+              {party.map((char, idx) => {
+                const isReady = char.status === 'alive' && char.atb >= 100;
+                const isSelected = activeCharIndex === idx;
+                const ko = char.status === 'ko';
+                return (
                   <button
-                    onClick={handleAttack}
-                    className="p-3 bg-blue-950/80 hover:bg-blue-850 hover:border-amber-400 border border-blue-700/80 rounded-lg text-left text-sm font-bold text-white transition-all flex items-center gap-2"
+                    key={char.id}
+                    onClick={() => selectHero(idx)}
+                    className={`text-left rounded-md border-2 px-1.5 py-1 sm:px-2 transition-colors ${
+                      isSelected
+                        ? 'border-amber-400 bg-amber-950/70 shadow-[0_0_12px_rgba(245,158,11,0.45)]'
+                        : isReady
+                        ? 'border-sky-400 bg-blue-950/80'
+                        : 'border-slate-700 bg-slate-950/75'
+                    } ${ko ? 'opacity-60' : ''}`}
                   >
-                    <Sword className="w-4 h-4 text-amber-300" />
-                    <span>🗡️ 普通斬擊</span>
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      soundManager.playSelect();
-                      setActionMenu('tech');
-                    }}
-                    className="p-3 bg-blue-950/80 hover:bg-blue-850 hover:border-amber-400 border border-blue-700/80 rounded-lg text-left text-sm font-bold text-white transition-all flex items-center gap-2"
-                  >
-                    <Flame className="w-4 h-4 text-orange-400" />
-                    <span>🔥 個人特技</span>
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      soundManager.playSelect();
-                      setActionMenu('combo');
-                    }}
-                    className="p-3 bg-blue-950/80 hover:bg-blue-850 hover:border-amber-400 border border-blue-700/80 rounded-lg text-left text-sm font-bold text-amber-200 transition-all flex items-center justify-between"
-                  >
-                    <div className="flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-yellow-300" />
-                      <span>⚡ 連攜合體技</span>
-                    </div>
-                    {availableCombos.length > 0 && (
-                      <span className="text-[10px] px-1.5 py-0.5 bg-amber-500 text-slate-950 rounded font-black">
-                        {availableCombos.length}
+                    <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs font-bold text-white">
+                      <span className="truncate">
+                        {isSelected && <span className="text-amber-300">▶ </span>}
+                        {shortName(char.name)}
+                        <span className="hidden md:inline text-slate-400 font-normal"> Lv.{char.level}</span>
                       </span>
-                    )}
+                      <span className={`text-[9px] sm:text-[10px] font-mono ${ko ? 'text-red-400' : isReady ? 'text-amber-300 animate-pulse' : 'text-slate-400'}`}>
+                        {ko ? '倒下' : isReady ? 'READY' : `${Math.floor(char.atb)}%`}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 mt-0.5">
+                      <div className="flex-1 bg-slate-900 h-1.5 sm:h-2 rounded-full overflow-hidden">
+                        <div className={`h-full ${char.hp <= char.maxHp * 0.25 ? 'bg-red-500' : 'bg-emerald-500'}`} style={{ width: `${Math.max(0, (char.hp / char.maxHp) * 100)}%` }} />
+                      </div>
+                      <span className={`text-[9px] sm:text-[10px] font-mono tabular-nums ${char.hp <= char.maxHp * 0.25 ? 'text-red-300' : 'text-slate-200'}`}>
+                        {char.hp}<span className="hidden sm:inline">/{char.maxHp}</span>
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 mt-0.5">
+                      <div className="flex-1 bg-slate-900 h-1 rounded-full overflow-hidden">
+                        <div className="bg-sky-400 h-full" style={{ width: `${Math.max(0, (char.mp / char.maxMp) * 100)}%` }} />
+                      </div>
+                      <span className="text-[9px] sm:text-[10px] font-mono tabular-nums text-sky-300">{char.mp}</span>
+                    </div>
+                    <div className="w-full bg-slate-900 h-1 rounded-full overflow-hidden mt-1">
+                      <div className={`h-full ${isReady ? 'bg-amber-300' : 'bg-cyan-500'}`} style={{ width: `${char.atb}%` }} />
+                    </div>
                   </button>
+                );
+              })}
+            </div>
 
+            <div className="flex-1 min-w-0 rounded-lg border border-blue-700/70 bg-slate-950/85 p-1.5 sm:p-2">
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <div className={`text-[11px] sm:text-xs font-bold truncate ${notice ? 'text-amber-200' : activeChar ? 'text-amber-300' : 'text-slate-400'}`}>
+                  {notice || (activeChar ? `▶ ${shortName(activeChar.name)} 的行動` : '⏳ 等待夥伴蓄滿 ATB…')}
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  {actionMenu !== 'main' && (
+                    <button
+                      onClick={() => {
+                        soundManager.playCursor();
+                        setActionMenu('main');
+                      }}
+                      className="text-[11px] text-slate-200 flex items-center gap-1 px-2 py-1 bg-blue-950/80 rounded border border-blue-800"
+                    >
+                      <ArrowLeft className="w-3 h-3" /> 返回
+                    </button>
+                  )}
                   <button
-                    onClick={() => {
-                      soundManager.playSelect();
-                      setActionMenu('item');
-                    }}
-                    className="p-3 bg-blue-950/80 hover:bg-blue-850 hover:border-amber-400 border border-blue-700/80 rounded-lg text-left text-sm font-bold text-white transition-all flex items-center gap-2"
+                    onClick={cycleSpeed}
+                    title={`戰鬥速度：${speedInfo.hint}（點一下切換）`}
+                    className={`text-[11px] px-2 py-1 rounded border font-bold ${speed === 'normal' ? 'border-slate-600 text-slate-300 bg-slate-900' : 'border-emerald-500/70 text-emerald-200 bg-emerald-950/60'}`}
                   >
-                    <Heart className="w-4 h-4 text-rose-400" />
-                    <span>🧪 道具背包</span>
+                    ⏱ {speedInfo.label}
                   </button>
+                </div>
+              </div>
 
-                  <button
-                    onClick={handleDefend}
-                    className="p-2 bg-slate-900/60 hover:bg-slate-800 border border-slate-700 rounded-lg text-left text-xs font-semibold text-slate-300 transition-all flex items-center gap-2"
-                  >
-                    <Shield className="w-3.5 h-3.5 text-blue-300" />
-                    <span>🛡️ 全神防禦</span>
-                  </button>
-
+              {actionMenu === 'main' && (
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { label: '攻擊', icon: <Sword className="w-4 h-4 text-amber-300" />, on: handleAttack, key: 'A' },
+                    { label: '特技', icon: <Flame className="w-4 h-4 text-orange-400" />, on: () => openMenu('tech'), key: 'S' },
+                    { label: '合體技', icon: <Sparkles className="w-4 h-4 text-yellow-300" />, on: () => openMenu('combo'), key: 'C', badge: availableCombos.length },
+                    { label: '道具', icon: <Heart className="w-4 h-4 text-rose-400" />, on: () => openMenu('item'), key: 'I' },
+                    { label: '防禦', icon: <Shield className="w-4 h-4 text-blue-300" />, on: handleDefend, key: 'D' },
+                  ].map((b) => (
+                    <button
+                      key={b.label}
+                      disabled={!activeChar}
+                      onClick={b.on}
+                      className="relative min-h-[44px] px-2 rounded-md border border-blue-700/80 bg-blue-950/80 hover:bg-blue-900 hover:border-amber-400 disabled:opacity-40 disabled:hover:border-blue-700/80 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5"
+                    >
+                      {b.icon}
+                      <span>{b.label}</span>
+                      <span className="hidden lg:inline text-[10px] text-slate-500 font-mono">{b.key}</span>
+                      {!!b.badge && (
+                        <span className="absolute -top-1.5 -right-1 text-[10px] px-1.5 bg-amber-500 text-slate-950 rounded-full font-black">{b.badge}</span>
+                      )}
+                    </button>
+                  ))}
                   <button
                     onClick={() => {
                       soundManager.playSelect();
                       onFlee();
                     }}
-                    className="p-2 bg-slate-900/60 hover:bg-slate-800 border border-slate-700 rounded-lg text-left text-xs font-semibold text-slate-400 transition-all"
+                    className="min-h-[44px] px-2 rounded-md border border-slate-700 bg-slate-900/80 hover:bg-slate-800 text-slate-300 text-xs sm:text-sm font-semibold"
                   >
-                    🏃 戰略撤退
+                    🏃 撤退
                   </button>
                 </div>
               )}
 
-              {/* Single Tech Submenu */}
-              {actionMenu === 'tech' && (
-                <div className="grid grid-cols-1 gap-2 max-h-48 overflow-y-auto pr-1">
+              {actionMenu === 'tech' && activeChar && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[34svh] md:max-h-40 overflow-y-auto pr-0.5">
                   {activeChar.skills.map((skill) => {
                     const canAfford = activeChar.mp >= skill.mpCost;
                     return (
@@ -754,78 +801,57 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
                         key={skill.id}
                         disabled={!canAfford}
                         onClick={() => handleSingleTech(skill)}
-                        className={`p-2.5 rounded border text-left transition-all flex items-center justify-between ${
-                          canAfford
-                            ? 'bg-blue-950 hover:bg-blue-900 border-blue-700 text-white'
-                            : 'bg-slate-950/80 border-slate-800 text-slate-600 cursor-not-allowed'
-                        }`}
+                        className="min-h-[44px] px-2 py-1 rounded border text-left flex items-center justify-between gap-2 bg-blue-950/90 hover:bg-blue-900 border-blue-700 text-white disabled:bg-slate-950/80 disabled:border-slate-800 disabled:text-slate-600"
                       >
-                        <div>
-                          <div className="font-bold text-xs sm:text-sm flex items-center gap-1.5">
-                            <span>{skill.name}</span>
-                            <span className="text-[10px] text-amber-300 uppercase font-mono">
-                              [{skill.element}]
-                            </span>
+                        <div className="min-w-0">
+                          <div className="font-bold text-xs truncate">
+                            {skill.name} <span className="text-[10px] text-amber-300">{ELEMENT_LABEL[skill.element] || ''}</span>
                           </div>
-                          <div className="text-[11px] text-slate-400 line-clamp-1">{skill.description}</div>
+                          <div className="text-[10px] text-slate-400 line-clamp-1">{skill.description}</div>
                         </div>
-                        <div className="text-xs font-mono font-bold text-sky-300 whitespace-nowrap pl-2">
-                          {skill.mpCost} MP
-                        </div>
+                        <div className="text-[11px] font-mono font-bold text-sky-300 whitespace-nowrap">{skill.mpCost} MP</div>
                       </button>
                     );
                   })}
                 </div>
               )}
 
-              {/* Combo Tech Submenu */}
-              {actionMenu === 'combo' && (
-                <div className="flex flex-col gap-2 max-h-48 overflow-y-auto pr-1">
-                  {COMBO_TECHS.map((combo) => {
+              {actionMenu === 'combo' && activeChar && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[34svh] md:max-h-40 overflow-y-auto pr-0.5">
+                  {COMBO_TECHS.filter((combo) => combo.requiredCharacterIds.includes(activeChar.id)).map((combo) => {
                     const isAvailable = availableCombos.some((c) => c.id === combo.id);
                     return (
                       <button
                         key={combo.id}
                         disabled={!isAvailable}
                         onClick={() => handleComboTech(combo)}
-                        className={`p-2.5 rounded border text-left transition-all flex items-center justify-between ${
+                        className={`min-h-[44px] px-2 py-1 rounded border text-left ${
                           isAvailable
-                            ? 'bg-amber-950/60 hover:bg-amber-900/80 border-amber-500 text-amber-100 shadow-[0_0_10px_rgba(245,158,11,0.2)]'
-                            : 'bg-slate-950/80 border-slate-800 text-slate-600 cursor-not-allowed opacity-60'
+                            ? 'bg-amber-950/70 hover:bg-amber-900/80 border-amber-500 text-amber-100'
+                            : 'bg-slate-950/80 border-slate-800 text-slate-500'
                         }`}
                       >
-                        <div>
-                          <div className="font-bold text-xs sm:text-sm flex items-center gap-1.5 text-amber-300">
-                            <span>{combo.name}</span>
-                            <span className="text-[10px] px-1.5 py-0.2 bg-amber-500/20 rounded border border-amber-500/30 uppercase">
-                              {combo.type === 'triple' ? '三人奧義' : '二人合體'}
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-slate-300 line-clamp-1 mt-0.5">
-                            {combo.description}
-                          </div>
-                          <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                            需要角色: {combo.requiredCharacterIds.join(' + ')} (需全員滿 ATB 蓄力)
-                          </div>
-                        </div>
-                        <div className="text-right whitespace-nowrap pl-2">
-                          <span
-                            className={`text-xs font-mono font-bold ${
-                              isAvailable ? 'text-emerald-400' : 'text-slate-500'
-                            }`}
-                          >
-                            {isAvailable ? '✨ 可發動' : '未就緒'}
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-xs truncate">{combo.name.split(' (')[0]}</span>
+                          <span className={`text-[10px] font-bold whitespace-nowrap ${isAvailable ? 'text-emerald-300' : 'text-slate-500'}`}>
+                            {isAvailable ? '可發動' : '未就緒'}
                           </span>
+                        </div>
+                        <div className="text-[10px] text-slate-400 truncate">
+                          {combo.requiredCharacterIds.map((id) => shortName(INITIAL_CHARACTERS.find((c) => c.id === id)?.name || id)).join('＋')}
+                          {combo.type === 'triple' ? '・三人奧義' : ''}
                         </div>
                       </button>
                     );
                   })}
+                  {COMBO_TECHS.filter((combo) => combo.requiredCharacterIds.includes(activeChar.id)).length === 0 && (
+                    <div className="text-xs text-slate-400 p-2">這位夥伴目前沒有合體技。</div>
+                  )}
                 </div>
               )}
 
-              {/* Item Submenu */}
               {actionMenu === 'item' && (
-                <div className="grid grid-cols-1 gap-2 max-h-48 overflow-y-auto pr-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[34svh] md:max-h-40 overflow-y-auto pr-0.5">
                   {inventory
                     .filter((item) => item.type === 'consumable')
                     .map((item) => (
@@ -833,35 +859,29 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
                         key={item.id}
                         disabled={item.quantity <= 0}
                         onClick={() => handleItemUse(item)}
-                        className={`p-2.5 rounded border text-left transition-all flex items-center justify-between ${
-                          item.quantity > 0
-                            ? 'bg-blue-950 hover:bg-blue-900 border-blue-700 text-white'
-                            : 'bg-slate-950 border-slate-800 text-slate-600 cursor-not-allowed'
-                        }`}
+                        className="min-h-[44px] px-2 py-1 rounded border text-left flex items-center justify-between gap-2 bg-blue-950/90 hover:bg-blue-900 border-blue-700 text-white disabled:bg-slate-950 disabled:border-slate-800 disabled:text-slate-600"
                       >
-                        <div>
-                          <div className="font-bold text-xs sm:text-sm">{item.name}</div>
-                          <div className="text-[11px] text-slate-400">{item.description}</div>
+                        <div className="min-w-0">
+                          <div className="font-bold text-xs truncate">{item.name}</div>
+                          <div className="text-[10px] text-slate-400 line-clamp-1">{item.description}</div>
                         </div>
-                        <div className="text-xs font-mono font-bold text-amber-300 whitespace-nowrap pl-2">
-                          x{item.quantity}
-                        </div>
+                        <div className="text-[11px] font-mono font-bold text-amber-300">x{item.quantity}</div>
                       </button>
                     ))}
                 </div>
               )}
-            </div>
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center text-center p-4 text-slate-400">
-              <div className="text-3xl mb-2 animate-bounce">⏳</div>
-              <div className="text-sm font-semibold text-slate-200">即時戰鬥中 (Active Time Battle)</div>
-              <div className="text-xs text-slate-400 mt-1 max-w-xs">
-                角色將根據敏捷度自動蓄滿 ATB 條，蓄滿後立即切換為行動指令。
-              </div>
-            </div>
-          )}
-        </div>
 
+              {actionMenu === 'main' && (
+                <div className="hidden md:block mt-1.5 text-[10px] text-slate-500 truncate">
+                  提示：點畫面裡的夥伴可以直接切換；點敵人＝攻擊。鍵盤：1／2／3 選人、A 攻擊、S 特技、C 合體技、I 道具、D 防禦、Esc 返回
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3">
         {/* Battle Log Box */}
         <div className="lg:col-span-6 snes-window p-2.5 sm:p-4 flex flex-col justify-between sm:min-h-[220px]">
           <div className="text-xs font-mono text-slate-300 border-b border-blue-900/80 pb-2 mb-2 flex items-center justify-between">

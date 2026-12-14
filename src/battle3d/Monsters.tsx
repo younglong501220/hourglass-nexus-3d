@@ -97,7 +97,8 @@ export const Dino = forwardRef<ActorHandle, BaseProps & { model: string; length:
 ) {
   const gltf = useGLTF(model, false, true);
   const group = useRef<THREE.Group>(null);
-  const home = useMemo(() => new THREE.Vector3(...position), []);
+  const home = useMemo(() => new THREE.Vector3(), []);
+  home.set(position[0], position[1], position[2]);
   const { object, scale, offsetY, height } = useMemo(() => {
     const obj = gltf.scene.clone(true);
     obj.traverse((o) => {
@@ -217,7 +218,8 @@ export const VoidOrb = forwardRef<ActorHandle, BaseProps & { color: string; size
   const group = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const tentacles = useRef<THREE.Group>(null);
-  const home = useMemo(() => new THREE.Vector3(...position), []);
+  const home = useMemo(() => new THREE.Vector3(), []);
+  home.set(position[0], position[1], position[2]);
   const { handle, step, flasher } = useProceduralActor(group, body, home, yaw, 2.2 * size, 0.8 * size);
   useImperativeHandle(ref, () => handle);
   useEffect(() => {
@@ -273,7 +275,8 @@ export const Spider = forwardRef<ActorHandle, BaseProps & { color: string; size:
   const group = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const legs = useRef<THREE.Group>(null);
-  const home = useMemo(() => new THREE.Vector3(...position), []);
+  const home = useMemo(() => new THREE.Vector3(), []);
+  home.set(position[0], position[1], position[2]);
   const { handle, step, flasher } = useProceduralActor(group, body, home, yaw, 1.3 * size, 1.1 * size);
   useImperativeHandle(ref, () => handle);
   useEffect(() => {
@@ -341,7 +344,8 @@ export const MechCore = forwardRef<ActorHandle, BaseProps & { size: number }>(fu
   const ring1 = useRef<THREE.Mesh>(null);
   const ring2 = useRef<THREE.Mesh>(null);
   const eye = useRef<THREE.MeshStandardMaterial>(null);
-  const home = useMemo(() => new THREE.Vector3(...position), []);
+  const home = useMemo(() => new THREE.Vector3(), []);
+  home.set(position[0], position[1], position[2]);
   const { handle, step, flasher } = useProceduralActor(group, body, home, yaw, 3 * size, 1.2 * size);
   useImperativeHandle(ref, () => handle);
   useEffect(() => {
@@ -407,7 +411,8 @@ export const OmegaCore = forwardRef<ActorHandle, BaseProps & { size: number }>(f
   const shards = useRef<THREE.Group>(null);
   const rings = useRef<THREE.Group>(null);
   const halo = useRef<THREE.MeshBasicMaterial>(null);
-  const home = useMemo(() => new THREE.Vector3(...position), []);
+  const home = useMemo(() => new THREE.Vector3(), []);
+  home.set(position[0], position[1], position[2]);
   const { handle, step, flasher } = useProceduralActor(group, body, home, yaw, 3.4 * size, 1.1 * size);
   useImperativeHandle(ref, () => handle);
   useEffect(() => {

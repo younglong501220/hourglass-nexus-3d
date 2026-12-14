@@ -29,7 +29,8 @@ export const Humanoid = forwardRef<ActorHandle, Props>(function Humanoid(
   const gltf = useGLTF(model, false, true);
   const animSets = anims.map((a) => useGLTF(a, false, true)); // eslint-disable-line react-hooks/rules-of-hooks
   const group = useRef<THREE.Group>(null);
-  const home = useMemo(() => new THREE.Vector3(...position), [position[0], position[1], position[2]]);
+  const home = useMemo(() => new THREE.Vector3(), []);
+  home.set(position[0], position[1], position[2]); // 站位改變（例如手機轉向）時跟著更新
 
   const { object, scale } = useMemo(() => {
     const obj = SkeletonUtils.clone(gltf.scene) as THREE.Object3D;
