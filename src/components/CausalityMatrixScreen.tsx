@@ -11,6 +11,8 @@ interface CausalityMatrixScreenProps {
   endingProgress?: Record<string, string>;
   onTriggerEvent?: (eventId: string) => void;
   onNavigateEra: (eraId: EraId) => void;
+  /** 重看已達成結局的 3D 動畫 */
+  onReplayEnding?: (endingId: string) => void;
 }
 
 export const CausalityMatrixScreen: React.FC<CausalityMatrixScreenProps> = ({
@@ -18,6 +20,7 @@ export const CausalityMatrixScreen: React.FC<CausalityMatrixScreenProps> = ({
   endings,
   endingProgress,
   onNavigateEra,
+  onReplayEnding,
 }) => {
   const completedCount = events.filter((e) => e.isCompleted).length;
   const progressPercent = Math.round((completedCount / events.length) * 100);
@@ -209,6 +212,17 @@ export const CausalityMatrixScreen: React.FC<CausalityMatrixScreenProps> = ({
                 )}
                 <p className="text-xs text-slate-300 mt-2 leading-relaxed">{ending.description}</p>
               </div>
+              {ending.unlocked && onReplayEnding && (
+                <button
+                  onClick={() => {
+                    soundManager.playSelect();
+                    onReplayEnding(ending.id);
+                  }}
+                  className="mt-3 self-start px-3 py-1.5 rounded-lg border border-amber-400 bg-amber-700/80 hover:bg-amber-600 text-amber-50 text-xs font-bold"
+                >
+                  ▶ 重看結局動畫
+                </button>
+              )}
             </div>
           ))}
         </div>

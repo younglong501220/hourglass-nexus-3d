@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, lazy, useState, useEffect } from 'react';
 import { EraId, Character, Enemy, InventoryItem, CausalityEvent, GameEnding, StoryChoice } from './types/game';
 import { INITIAL_CHARACTERS } from './data/characters';
 import { INITIAL_ITEMS } from './data/items';
@@ -21,6 +21,9 @@ import { BattleScreen } from './components/BattleScreen';
 import { CausalityMatrixScreen } from './components/CausalityMatrixScreen';
 import { PartyScreen } from './components/PartyScreen';
 import { StoryStage } from './story3d/StoryStage';
+import { ENDING_ID_TO_KIND, EndingKind } from './ending3d/endingData';
+
+const EndingCutscene = lazy(() => import('./ending3d/EndingCutscene'));
 import { GuideModal } from './components/GuideModal';
 
 import { Sparkles, Compass, Swords, ShieldCheck, Heart, AlertCircle, RefreshCw } from 'lucide-react';
@@ -51,6 +54,7 @@ export default function App() {
   const [currentEnemy, setCurrentEnemy] = useState<Enemy | null>(null);
 
   // Story / Narrative States
+  const [replayKind, setReplayKind] = useState<EndingKind | null>(null);
   const [currentStoryStepId, setCurrentStoryStepId] = usePersistentState<string>('hourglass-nexus-3d-save-v1:currentStoryStepId', 'prologue');
   const [storyNotification, setStoryNotification] = useState<string | null>(null);
 
@@ -542,6 +546,10 @@ export default function App() {
               setCurrentEra(eraId);
               setActiveTab('era_map');
             }}
+            onReplayEnding={(id) => {
+              const k = ENDING_ID_TO_KIND[id];
+              if (k) setReplayKind(k);
+            }}
           />
         )}
 
@@ -554,6 +562,14 @@ export default function App() {
           />
         )}
       </main>
+
+      {replayKind && (
+        <div className="fixed inset-0 z-[80] bg-black">
+          <Suspense fallback={null}>
+            <EndingCutscene kind={replayKind} partyIds={activePartyIds} replay onDone={() => setReplayKind(null)} />
+          </Suspense>
+        </div>
+      )}
 
       <GuideModal open={guideOpen} onClose={closeGuide} />
 

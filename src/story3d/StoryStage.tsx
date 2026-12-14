@@ -6,9 +6,12 @@ import { Map as MapIcon, Send, Sparkles, PenLine } from 'lucide-react';
 import { WarpOverlay } from '../world3d/WarpOverlay';
 import { WARP_MS_FALLBACK } from '../world3d/warpInfo';
 import { VISIONS, VisionKind, parseSpeaker, pickGesture } from './storyCast';
+import { STEP_TO_ENDING } from '../ending3d/endingData';
 
 // 3D 劇情舞台分開載入
 const Story3D = lazy(() => import('./Story3D'));
+// 結局過場也分開載入
+const EndingCutscene = lazy(() => import('../ending3d/EndingCutscene'));
 
 const VISION_MS = 4300;
 const CHAR_MS = 28; // 打字速度：每個字 28 毫秒
@@ -48,6 +51,10 @@ export const StoryStage: React.FC<Props> = ({
   const [custom, setCustom] = useState('');
   const [showCustom, setShowCustom] = useState(false);
   const busy = !!vision || !!warp;
+  // 演到結局場景時，先播一段 3D 結局過場
+  const endingKind = STEP_TO_ENDING[step.id];
+  const [cutsceneSeen, setCutsceneSeen] = useState<string | null>(null);
+  const showCutscene = !!endingKind && cutsceneSeen !== step.id;
 
   const sp = useMemo(() => parseSpeaker(step.speaker), [step.speaker]);
   const gest = useMemo(() => pickGesture(step.dialogue), [step.dialogue]);
@@ -63,7 +70,7 @@ export const StoryStage: React.FC<Props> = ({
     setShown(0);
     setLineId((n) => n + 1);
     setShowCustom(false);
-  }, [step.id]);
+  }, [step.id, showCutscene]);
 
   useEffect(() => {
     if (done) return;
@@ -88,7 +95,7 @@ export const StoryStage: React.FC<Props> = ({
     ro.observe(st);
     ro.observe(hud);
     return () => ro.disconnect();
-  }, [!!vision]);
+  }, [!!vision, showCutscene]);
 
   const finishVision = (choice: StoryChoice) => {
     setVision(null);
@@ -143,6 +150,12 @@ export const StoryStage: React.FC<Props> = ({
         ref={stageRef}
         className="b3d-stage relative w-full snes-window overflow-hidden p-0 scroll-mt-[118px] md:scroll-mt-[72px] h-[calc(100svh-122px)] md:h-[calc(100svh-84px)] min-h-[460px] max-h-[820px]"
       >
+        {showCutscene && (
+          <Suspense fallback={null}>
+            <EndingCutscene kind={endingKind} partyIds={partyIds} onDone={() => setCutsceneSeen(step.id)} />
+          </Suspense>
+        )}
+        {!showCutscene && (
         <Suspense fallback={null}>
           <Story3D
             className="absolute inset-0"
@@ -161,9 +174,10 @@ export const StoryStage: React.FC<Props> = ({
             rightInset={vision ? 0 : hudRight}
           />
         </Suspense>
+        )}
 
         {/* 上方：章節名稱與捷徑 */}
-        {!vision && (
+        {!vision && !showCutscene && (
           <div className="b3d-top z-10 absolute inset-x-0 top-0 p-2 sm:p-3 bg-gradient-to-b from-slate-950/80 to-transparent flex items-start justify-between gap-2">
             <div className="min-w-0">
               <div className="text-[10px] sm:text-[11px] font-mono text-amber-300/90 truncate">
@@ -203,7 +217,7 @@ export const StoryStage: React.FC<Props> = ({
         )}
 
         {/* 下方：對話框與選項 */}
-        {!vision && (
+        {!vision && !showCutscene && (
           <div ref={hudRef} className="b3d-hud z-10 absolute inset-x-0 bottom-0 px-1.5 pb-1.5 pt-6 sm:px-3 sm:pb-3 bg-gradient-to-t from-slate-950/95 via-slate-950/85 to-transparent">
             <div className="max-w-3xl mx-auto flex flex-col gap-1.5">
               {notification && (
@@ -269,7 +283,7 @@ export const StoryStage: React.FC<Props> = ({
           </div>
         )}
 
-        {warp && <WarpOverlay from={warp.from} to={warp.to} onDone={() => setWarp(null)} />}
+        {warp && !showCutscene && <WarpOverlay from={warp.from} to={warp.to} onDone={() => setWarp(null)} />}
       </div>
     </div>
   );
