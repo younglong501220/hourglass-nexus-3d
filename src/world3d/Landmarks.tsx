@@ -446,11 +446,11 @@ function ThermalStation({ done }: { done: boolean }) {
 
 /* ---------------- 時砂之庭 ---------------- */
 
-function Gatekeeper() {
+export function Gatekeeper({ at = [-0.9, 0, 0.3] as [number, number, number] }: { at?: [number, number, number] }) {
   // 沙漏守門人：披著長袍、提著沙漏燈的身影（站在星燈旁）
   const m = useMemo(() => ({ robe: mat('#3a3458'), hood: mat('#2a2444'), lamp: glow('#ffe6a0', 2.2), sand: mat('#d8b878') }), []);
   return (
-    <group position={[-0.9, 0, 0.3]}>
+    <group position={at}>
       <mesh material={m.robe} position-y={0.75}>
         <coneGeometry args={[0.45, 1.5, 12]} />
       </mesh>

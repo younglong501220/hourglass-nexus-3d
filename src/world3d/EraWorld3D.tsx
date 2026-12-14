@@ -99,7 +99,7 @@ function WorldCamera({
 }
 
 /** 時流扭曲的漩渦：螺旋沙粒＋旋轉光環，圍著隊伍 */
-function Vortex({ at, warpT }: { at: React.MutableRefObject<ActorHandle | null>; warpT: React.MutableRefObject<number> }) {
+export function Vortex({ at, warpT }: { at: React.MutableRefObject<ActorHandle | null>; warpT: React.MutableRefObject<number> }) {
   const g = useRef<THREE.Group>(null);
   const n = 260;
   const { geo, seeds } = useMemo(() => {

@@ -20,7 +20,7 @@ import { EraMapScreen } from './components/EraMapScreen';
 import { BattleScreen } from './components/BattleScreen';
 import { CausalityMatrixScreen } from './components/CausalityMatrixScreen';
 import { PartyScreen } from './components/PartyScreen';
-import { StoryDialogModal } from './components/StoryDialogModal';
+import { StoryStage } from './story3d/StoryStage';
 import { GuideModal } from './components/GuideModal';
 
 import { Sparkles, Compass, Swords, ShieldCheck, Heart, AlertCircle, RefreshCw } from 'lucide-react';
@@ -428,7 +428,7 @@ export default function App() {
       />
 
       {/* Story / Causal Notification Banner */}
-      {storyNotification && activeTab !== 'era_map' && (
+      {storyNotification && activeTab !== 'era_map' && activeTab !== 'story' && (
         <div className="w-full max-w-5xl mx-auto px-4 pt-3">
           <div className="p-3 bg-amber-950/80 border border-amber-500/70 rounded-lg text-xs sm:text-sm font-mono text-amber-200 flex items-center justify-between shadow-lg animate-pulse">
             <div className="flex items-center gap-2">
@@ -450,41 +450,23 @@ export default function App() {
         {/* VIEW 1: Story Dialogue & Narrative Matrix (Matches user's prompt!) */}
         {activeTab === 'story' && (
           <div className="flex flex-col gap-6">
-            <StoryDialogModal
+            <StoryStage
               step={currentStory}
+              partyIds={activePartyIds}
+              causalityFlags={causalityFlags}
               onSelectChoice={handleStoryChoice}
               onCustomAction={handleCustomAction}
+              onGoMap={() => {
+                soundManager.playCursor();
+                setActiveTab('era_map');
+              }}
+              onGoMatrix={() => {
+                soundManager.playCursor();
+                setActiveTab('causality');
+              }}
+              notification={storyNotification}
+              onDismissNotification={() => setStoryNotification(null)}
             />
-
-            {/* Quick Era Map & Action Shortcuts */}
-            <div className="snes-window p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-mono text-slate-300">
-              <div className="flex items-center gap-2">
-                <Compass className="w-4 h-4 text-amber-400" />
-                <span>
-                  當前歷史節點：【{ERAS_DATA[currentEra].name} ‧ {ERAS_DATA[currentEra].timePeriod}】
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => {
-                    soundManager.playCursor();
-                    setActiveTab('era_map');
-                  }}
-                  className="px-3 py-1.5 bg-blue-900/80 hover:bg-blue-800 text-white rounded border border-blue-700"
-                >
-                  探索當前時代地圖 →
-                </button>
-                <button
-                  onClick={() => {
-                    soundManager.playCursor();
-                    setActiveTab('causality');
-                  }}
-                  className="px-3 py-1.5 bg-amber-950/80 hover:bg-amber-900 text-amber-300 rounded border border-amber-600"
-                >
-                  查看蝴蝶因果矩陣 →
-                </button>
-              </div>
-            </div>
           </div>
         )}
 

@@ -18,12 +18,14 @@ interface Props {
   idleAnim?: string;
   /** 待機動作的起始時間錯開，免得大家動作一模一樣 */
   phase?: number;
+  /** 半透明藍色全息投影（時空羅盤通訊用） */
+  hologram?: boolean;
   children?: React.ReactNode;
 }
 
 /** KayKit 人形角色（夥伴與骷髏兵共用） */
 export const Humanoid = forwardRef<ActorHandle, Props>(function Humanoid(
-  { model, anims, show, tint, metal, height, position, yaw, idleAnim = 'Idle', phase = 0, children },
+  { model, anims, show, tint, metal, height, position, yaw, idleAnim = 'Idle', phase = 0, hologram, children },
   ref,
 ) {
   const gltf = useGLTF(model, false, true);
@@ -52,11 +54,19 @@ export const Humanoid = forwardRef<ActorHandle, Props>(function Humanoid(
         mat.metalness = 0.55;
         mat.roughness = 0.38;
       }
+      if (hologram) {
+        mat.transparent = true;
+        mat.opacity = 0.55;
+        mat.depthWrite = false;
+        mat.color.lerp(new THREE.Color('#7fdcff'), 0.6);
+        mat.emissive = new THREE.Color('#3ab8ff');
+        mat.emissiveIntensity = 0.7;
+      }
       mesh.material = mat;
     });
     // KayKit 角色原始高度約 2.4（含帽子），換算成想要的身高
     return { object: obj, scale: height / 2.35 };
-  }, [gltf.scene, show?.join(','), JSON.stringify(tint), metal, height]);
+  }, [gltf.scene, show?.join(','), JSON.stringify(tint), metal, height, hologram]);
 
   const clips = useMemo(() => animSets.flatMap((s) => s.animations), [animSets.map((s) => s.animations.length).join(',')]);
   const mixer = useMemo(() => new THREE.AnimationMixer(object), [object]);

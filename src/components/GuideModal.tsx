@@ -111,7 +111,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({ open, onClose }) => {
             <>
               <H>頂部五個畫面</H>
               <ul className="list-disc pl-5 space-y-1.5">
-                <li><b className="text-white">序章文字因果</b>：劇情對話。選擇選項推進故事，也可以自己輸入想做的行動。</li>
+                <li><b className="text-white">序章文字因果（3D 劇情舞台）</b>：角色會站在當時的場景裡，誰說話鏡頭就拉近誰，並配上說話動作。台詞會一個字一個字出現，點一下對話框就能直接看完。選項旁的標記：🦋 改寫因果（會先播一段「未來幻視」，看見未來因此改變的樣子）、🌀 穿越（時流扭曲）、⚔️ 戰鬥。</li>
                 <li><b className="text-white">五大時代地圖（3D）</b>：在 3D 場景裡帶著隊伍走動。點地面就走過去；點地標（或下方的地標按鈕）會走到地標前，再按說明卡上的按鈕探索、改寫因果或挑戰首領。上方的時代列可以「穿越時空」，會出現沙漏之力的時流扭曲。</li>
                 <li><b className="text-white">ATB 即時戰鬥</b>：沒有在戰鬥時點它，會和當下時代的小怪打一場遭遇戰，可用來練等級。</li>
                 <li><b className="text-white">因果蝴蝶矩陣</b>：查看五項因果是否已改寫、帶來哪些加成，以及已解鎖的結局。</li>
