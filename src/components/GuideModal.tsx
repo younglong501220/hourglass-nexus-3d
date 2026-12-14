@@ -112,17 +112,18 @@ export const GuideModal: React.FC<GuideModalProps> = ({ open, onClose }) => {
               <H>頂部五個畫面</H>
               <ul className="list-disc pl-5 space-y-1.5">
                 <li><b className="text-white">序章文字因果</b>：劇情對話。選擇選項推進故事，也可以自己輸入想做的行動。</li>
-                <li><b className="text-white">五大時代地圖</b>：上方選時代進行「跳躍穿越」；下方是該時代的三個地標，點擊即可探索、對話、觸發因果或挑戰首領。</li>
+                <li><b className="text-white">五大時代地圖（3D）</b>：在 3D 場景裡帶著隊伍走動。點地面就走過去；點地標（或下方的地標按鈕）會走到地標前，再按說明卡上的按鈕探索、改寫因果或挑戰首領。上方的時代列可以「穿越時空」，會出現沙漏之力的時流扭曲。</li>
                 <li><b className="text-white">ATB 即時戰鬥</b>：沒有在戰鬥時點它，會和當下時代的小怪打一場遭遇戰，可用來練等級。</li>
                 <li><b className="text-white">因果蝴蝶矩陣</b>：查看五項因果是否已改寫、帶來哪些加成，以及已解鎖的結局。</li>
                 <li><b className="text-white">隊伍與合體技</b>：從六位夥伴中選出最多三人上場，並查看各組合可用的合體技。</li>
               </ul>
               <p className="mt-2 text-slate-400">手機上這五個分頁在標題下方的第二排，可以左右滑動。</p>
-              <H>地標的種類</H>
+              <H>地標的種類（看名牌）</H>
               <ul className="list-disc pl-5 space-y-1">
-                <li><span className="text-amber-300">金框（蝴蝶）</span>：改寫歷史的因果節點，觸發後會在未來產生永久加成。</li>
-                <li><span className="text-rose-300">紅框（首領）</span>：時代首領戰，打倒後也會觸發因果。</li>
-                <li>藍框：對話或探索，例如時砂之庭的「星燈」能完全回復全隊。</li>
+                <li><span className="text-amber-300">🦋 金色名牌（蝴蝶節點）</span>：改寫歷史的因果節點，觸發後地標會改變外觀（例如火山口長出樹苗），未來也會跟著變。</li>
+                <li><span className="text-rose-300">⚔️ 紅色名牌（時代強敵）</span>：首領戰，打倒後也會觸發因果。</li>
+                <li>💬 藍色名牌：對話或探索，例如時砂之庭的「星燈」能完全回復全隊。</li>
+                <li>名牌上出現 <span className="text-emerald-300">✓</span> 代表這裡的因果已經改寫。</li>
               </ul>
             </>
           )}

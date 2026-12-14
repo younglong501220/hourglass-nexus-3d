@@ -26,6 +26,7 @@ export interface BattleFx {
 
 interface Props {
   era: EraId;
+  oasis?: boolean;
   party: { id: string; status: 'alive' | 'ko' }[];
   enemyId: string;
   enemyDead: boolean;
@@ -494,7 +495,7 @@ const Scene = forwardRef<BattleFx, Props & { shake: React.MutableRefObject<numbe
 
   return (
     <>
-      <Arena era={era} />
+      <Arena era={era} oasis={props.oasis} />
       {party.map((p, i) => {
         const look = HERO_LOOKS[p.id];
         if (!look) return null;

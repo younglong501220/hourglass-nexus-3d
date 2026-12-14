@@ -317,7 +317,7 @@ export default function App() {
       setStoryNotification(
         '🌱 【因果改寫成功】在 三萬年前火山播下世界樹之種！砂曆 2480 年廢土已化為翠蔭綠洲！全體 HP 上限 +40！'
       );
-      setActiveTab('causality');
+      // 留在 3D 時代地圖，直接看到地標的改變（因果矩陣可從上方分頁查看）
     } else if (landmarkId === 'tyrano_lair') {
       startBattleWith('tyrano_boss');
     } else if (landmarkId === 'guardia_castle_past') {
@@ -325,7 +325,7 @@ export default function App() {
       setStoryNotification(
         '🏰 【因果改寫成功】加強王城寶庫封印而不私自開啟！四百年後百年祭寶庫將凝聚出【虹色鎧甲】(傷害減免 25%)！'
       );
-      setActiveTab('causality');
+      // 留在 3D 時代地圖，直接看到地標的改變（因果矩陣可從上方分頁查看）
     } else if (landmarkId === 'cathedral_shadows') {
       startBattleWith('yakra_boss');
     } else if (landmarkId === 'mystic_forest') {
@@ -333,7 +333,7 @@ export default function App() {
       setStoryNotification(
         '🌲 【因果改寫成功】解救迷霧修道院森林妖精！百年祭獲得太陽之石護身符，全體合體技威力 +30%！'
       );
-      setActiveTab('causality');
+      // 留在 3D 時代地圖，直接看到地標的改變（因果矩陣可從上方分頁查看）
     } else if (landmarkId === 'eden_oasis') {
       if (causalityFlags['seed_planted']) {
         setStoryNotification(
@@ -352,7 +352,7 @@ export default function App() {
       setStoryNotification(
         '⚡ 【因果改寫成功】修復超導地熱反應堆！能量逆流至時砂之庭，戰鬥中每回合自動回復 6 MP！'
       );
-      setActiveTab('causality');
+      // 留在 3D 時代地圖，直接看到地標的改變（因果矩陣可從上方分頁查看）
     } else if (landmarkId === 'omega_abyss') {
       startBattleWith('omega_core');
     } else if (landmarkId === 'eternal_streetlamp') {
@@ -428,7 +428,7 @@ export default function App() {
       />
 
       {/* Story / Causal Notification Banner */}
-      {storyNotification && (
+      {storyNotification && activeTab !== 'era_map' && (
         <div className="w-full max-w-5xl mx-auto px-4 pt-3">
           <div className="p-3 bg-amber-950/80 border border-amber-500/70 rounded-lg text-xs sm:text-sm font-mono text-amber-200 flex items-center justify-between shadow-lg animate-pulse">
             <div className="flex items-center gap-2">
@@ -503,6 +503,9 @@ export default function App() {
             }}
             onSelectLandmark={handleSelectLandmark}
             causalityFlags={causalityFlags}
+            partyIds={activePartyIds}
+            notification={storyNotification}
+            onDismissNotification={() => setStoryNotification(null)}
           />
         )}
 
@@ -515,6 +518,7 @@ export default function App() {
                 enemy={currentEnemy}
                 inventory={inventory}
                 butterflyPerks={butterflyPerks}
+                oasis={!!causalityFlags['seed_planted']}
                 onVictory={handleVictory}
                 onDefeat={handleDefeat}
                 onFlee={() => {

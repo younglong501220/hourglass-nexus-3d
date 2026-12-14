@@ -99,3 +99,22 @@
   .b3d-hud-row { flex-direction: column !important; width: 100%; }
   .b3d-hud-party { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; width: auto !important; }
 }
+
+/* 穿越時代：時流扭曲 */
+.warp-swirl {
+  background: conic-gradient(from 0deg, rgba(255, 210, 120, 0), rgba(255, 210, 120, 0.55), rgba(150, 200, 255, 0.1), rgba(190, 150, 255, 0.55), rgba(255, 210, 120, 0));
+  border-radius: 50%;
+  mask-image: radial-gradient(circle, transparent 6%, #000 22%, #000 46%, transparent 62%);
+  -webkit-mask-image: radial-gradient(circle, transparent 6%, #000 22%, #000 46%, transparent 62%);
+  animation: warp-spin 2.6s cubic-bezier(0.5, 0, 0.5, 1) forwards;
+}
+.warp-flash { background: radial-gradient(circle, rgba(255, 244, 210, 0.95), rgba(255, 220, 150, 0.4) 40%, transparent 70%); animation: warp-flash 2.6s ease-in-out forwards; }
+.warp-text { animation: warp-text 2.6s ease-in-out forwards; }
+@keyframes warp-spin {
+  0% { transform: translate(-50%, -50%) rotate(0deg) scale(0.2); opacity: 0; }
+  25% { opacity: 1; }
+  50% { transform: translate(-50%, -50%) rotate(540deg) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -50%) rotate(1080deg) scale(1.6); opacity: 0; }
+}
+@keyframes warp-flash { 0%, 30% { opacity: 0; } 45% { opacity: 1; } 55% { opacity: 0.9; } 80%, 100% { opacity: 0; } }
+@keyframes warp-text { 0% { opacity: 0; transform: scale(0.8); } 15%, 75% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.1); } }

@@ -22,6 +22,8 @@ interface BattleScreenProps {
   onDefeat: () => void;
   onFlee: () => void;
   onUseItem: (itemId: string, targetCharId: string) => void;
+  /** 2300 年已變成綠洲（三萬年前種下了世界樹） */
+  oasis?: boolean;
 }
 
 interface FloatingText {
@@ -64,6 +66,7 @@ function Loading3D() {
 }
 
 export const BattleScreen: React.FC<BattleScreenProps> = ({
+  oasis = false,
   party: initialParty,
   enemy: initialEnemy,
   inventory,
@@ -626,6 +629,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
             ref={fx}
             className="absolute inset-0"
             era={enemy.era}
+            oasis={oasis}
             party={party3d}
             enemyId={enemy.id}
             enemyDead={enemy.hp <= 0}

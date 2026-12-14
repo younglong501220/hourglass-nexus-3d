@@ -5,6 +5,10 @@ import { Stars, useGLTF } from '@react-three/drei';
 import type { EraId } from '../types/game';
 import { MODEL_URL } from './assets';
 
+// 樹木模型先下載，穿越時代時不用等
+useGLTF.preload(MODEL_URL.palm, false, true);
+useGLTF.preload(MODEL_URL.cycad, false, true);
+
 /** 用畫布畫出地面花紋（石板、鵝卵石、鐵板），不用另外下載圖檔 */
 function useGroundTexture(kind: 'tiles' | 'cobble' | 'plates' | 'dirt' | 'sand', base: string, line: string) {
   return useMemo(() => {
@@ -298,8 +302,9 @@ function Festival() {
 }
 
 /* -------- 4. 機械廢土／穹頂綠洲：鏽鐵地板、斷柱、遠方穹頂與雨 -------- */
-function Wasteland() {
-  const tex = useGroundTexture('plates', '#5a5650', '#3a3632');
+function Wasteland({ oasis = false }: { oasis?: boolean }) {
+  // oasis：三萬年前種下的世界樹讓廢土變成綠洲（雨停、地面長草、四周長出棕櫚）
+  const tex = useGroundTexture(oasis ? 'dirt' : 'plates', oasis ? '#6a8a4a' : '#5a5650', '#3a3632');
   const rain = useRef<THREE.Points>(null);
   const geo = useMemo(() => {
     const n = 500;
@@ -323,14 +328,25 @@ function Wasteland() {
   });
   return (
     <>
-      <color attach="background" args={['#6d7a76']} />
-      <fog attach="fog" args={['#6d7a76', 14, 38]} />
-      <hemisphereLight args={['#d8f0e8', '#4a4640', 1.6]} />
-      <directionalLight position={[5, 10, 6]} intensity={2} color="#eafff4" />
-      <Ground tex={tex} color="#b8b2a8" />
-      <points ref={rain} geometry={geo}>
-        <pointsMaterial color="#bfe6ff" size={0.06} transparent opacity={0.6} depthWrite={false} />
-      </points>
+      <color attach="background" args={[oasis ? '#9ccbb8' : '#6d7a76']} />
+      <fog attach="fog" args={[oasis ? '#9ccbb8' : '#6d7a76', 14, 38]} />
+      <hemisphereLight args={[oasis ? '#f0fff0' : '#d8f0e8', '#4a4640', 1.6]} />
+      <directionalLight position={[5, 10, 6]} intensity={2} color={oasis ? '#fff6dc' : '#eafff4'} />
+      <Ground tex={tex} color={oasis ? '#d8f0c0' : '#b8b2a8'} />
+      {!oasis && (
+        <points ref={rain} geometry={geo}>
+          <pointsMaterial color="#bfe6ff" size={0.06} transparent opacity={0.6} depthWrite={false} />
+        </points>
+      )}
+      {oasis && (
+        <>
+          <Tree url={MODEL_URL.palm} position={[-9, 0, -4]} scale={1.4} />
+          <Tree url={MODEL_URL.palm} position={[9.5, 0, -1]} scale={1.5} rot={1} />
+          <Tree url={MODEL_URL.cycad} position={[-3, 0, -9]} scale={1.3} rot={2} />
+          <Tree url={MODEL_URL.cycad} position={[9, 0, 4]} scale={1.1} />
+          <Tree url={MODEL_URL.palm} position={[-10, 0, 4]} scale={1.2} rot={3} />
+        </>
+      )}
       {/* 斷掉的柱子與管線 */}
       {[[-8, -6, 3.2, 0.2], [8.5, -5, 2.2, -0.3], [-10, 1, 1.6, 0.6], [6, -9, 4.5, 0]].map(([x, z, h, tilt], i) => (
         <mesh key={i} position={[x, h / 2, z]} rotation-z={tilt}>
@@ -346,7 +362,7 @@ function Wasteland() {
       <group position={[4, 0, -22]}>
         <mesh>
           <sphereGeometry args={[8, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
-          <meshStandardMaterial color="#9ff0c8" transparent opacity={0.22} emissive="#3aff9a" emissiveIntensity={0.25} side={THREE.DoubleSide} depthWrite={false} />
+          <meshStandardMaterial color="#9ff0c8" transparent opacity={oasis ? 0.32 : 0.22} emissive="#3aff9a" emissiveIntensity={oasis ? 0.6 : 0.25} side={THREE.DoubleSide} depthWrite={false} />
         </mesh>
         <mesh position-y={2.5}>
           <coneGeometry args={[4, 5, 10]} />
@@ -443,14 +459,14 @@ function EndOfTime() {
   );
 }
 
-export function Arena({ era }: { era: EraId }) {
+export function Arena({ era, oasis = false }: { era: EraId; oasis?: boolean }) {
   switch (era) {
     case 'BC_65M':
       return <Prehistoric />;
     case 'AD_600':
       return <Medieval />;
     case 'AD_2300':
-      return <Wasteland />;
+      return <Wasteland oasis={oasis} />;
     case 'END_OF_TIME':
       return <EndOfTime />;
     default:
