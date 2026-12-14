@@ -33,13 +33,13 @@ interface FloatingText {
   y: number;
 }
 
-/** 戰鬥速度（只影響敵人）：讓選指令更從容。等待＝有夥伴在等指令時，敵人完全停住 */
+/** 沙漏之力：時空旅人操控敵人的時間流速（我方不受影響），讓選指令更從容 */
 type BattleSpeed = 'normal' | 'slow' | 'slower' | 'wait';
 const SPEEDS: { id: BattleSpeed; label: string; factor: number; hint: string }[] = [
-  { id: 'normal', label: '標準', factor: 1, hint: '敵我都是原本的速度' },
-  { id: 'slow', label: '慢速', factor: 0.6, hint: '敵人變慢為 60%，我方照常' },
-  { id: 'slower', label: '很慢', factor: 0.35, hint: '敵人變慢為 35%，我方照常' },
-  { id: 'wait', label: '等待', factor: 1, hint: '有夥伴在等指令時，敵人完全停住' },
+  { id: 'normal', label: '時流正常', factor: 1, hint: '敵我都是原本的速度' },
+  { id: 'slow', label: '時流遲緩', factor: 0.6, hint: '敵人的時間變慢為 60%，我方照常' },
+  { id: 'slower', label: '時流凝滯', factor: 0.35, hint: '敵人的時間變慢為 35%，我方照常' },
+  { id: 'wait', label: '時間靜止', factor: 1, hint: '有夥伴在等指令時，敵人的時間完全停住' },
 ];
 const SPEED_KEY = 'hourglass-nexus-3d:battleSpeed';
 function loadSpeed(): BattleSpeed {
@@ -562,7 +562,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     setSpeed(next.id);
     try { localStorage.setItem(SPEED_KEY, next.id); } catch { /* ignore */ }
     soundManager.playCursor();
-    setNotice(`戰鬥速度：${next.label}（${next.hint}）`);
+    setNotice(`⏳ 沙漏之力：${next.label}（${next.hint}）`);
   };
   const openMenu = (m: 'tech' | 'combo' | 'item') => {
     if (!activeChar) return;
@@ -750,10 +750,10 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
                   )}
                   <button
                     onClick={cycleSpeed}
-                    title={`戰鬥速度：${speedInfo.hint}（點一下切換）`}
+                    title={`沙漏之力：${speedInfo.label}——${speedInfo.hint}（點一下切換）`}
                     className={`text-[11px] px-2 py-1 rounded border font-bold ${speed === 'normal' ? 'border-slate-600 text-slate-300 bg-slate-900' : 'border-emerald-500/70 text-emerald-200 bg-emerald-950/60'}`}
                   >
-                    ⏱ {speedInfo.label}
+                    ⏳ {speedInfo.label}
                   </button>
                 </div>
               </div>
