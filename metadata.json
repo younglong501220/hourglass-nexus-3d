@@ -1,0 +1,6 @@
+{
+  "name": "因果迴廊 3D：沙漏旅人 (Hourglass Nexus 3D)",
+  "description": "原創 3D 時空冒險 RPG《因果迴廊 3D：沙漏旅人》：穿梭 5 個時代、3D 人物的 ATB 即時戰鬥與連攜合體技、因果蝴蝶效應與多重結局。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
